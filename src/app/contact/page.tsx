@@ -95,7 +95,12 @@ interface ConversationItem {
 const decript = (input: string): string => {
   return input
     .split('')
-    .map(char => String.fromCharCode(char.charCodeAt(0) - 2))
+    .map(char => {
+      if (char === '0') {
+        return ' '
+      }
+      return String.fromCharCode(char.charCodeAt(0) - 2)
+    })
     .join('')
 }
 
