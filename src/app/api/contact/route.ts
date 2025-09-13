@@ -11,7 +11,7 @@ let assistantId: string | null = null
 
 export async function POST(request: NextRequest) {
   try {
-    const { username, question } = await request.json()
+    const { user, question } = await request.json()
 
     // Validate required fields
     if (!question) {
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
                   const collection = db.collection('contacts')
                   
                   await collection.insertOne({
-                    username: username || null,
+                    username: user || 'someone',
                     question,
                     answer: fullAnswer,
                     citations: streamCitations,
@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
               const collection = db.collection('contacts')
               
               await collection.insertOne({
-                username: username || null,
+                username: user || 'someone',
                 question,
                 answer: fallbackAnswer,
                 citations: [],
@@ -222,7 +222,7 @@ export async function POST(request: NextRequest) {
         const collection = db.collection('contacts')
         
         await collection.insertOne({
-          username: username || null,
+          username: user || 'someone',
           question,
           answer: fallbackAnswer,
           citations: [],

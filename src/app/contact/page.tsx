@@ -3,50 +3,59 @@
 import React, { useState, Suspense, useRef, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import Image from 'next/image'
 
-// Custom CSS for enhanced scrollbar - always visible elevator
+// Custom CSS for enhanced scrollbar - always visible elevator with arrows
 const scrollbarStyles = `
-  .custom-scrollbar {
-    scrollbar-width: thick;
-    scrollbar-color: #3b82f6 #f1f5f9;
+  .conversation-container::-webkit-scrollbar {
+    width: 14px;
   }
-  
-  .custom-scrollbar::-webkit-scrollbar {
-    width: 16px;
+  .conversation-container::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 7px;
+  }
+  .conversation-container::-webkit-scrollbar-thumb {
+    background: #3b82f6;
+    border-radius: 7px;
+    border: 2px solid #f1f5f9;
+  }
+  .conversation-container::-webkit-scrollbar-thumb:hover {
+    background: #2563eb;
+  }
+  .conversation-container::-webkit-scrollbar-corner {
     background: #f1f5f9;
   }
   
-  .custom-scrollbar::-webkit-scrollbar-track {
-    background: #f1f5f9;
-    border-radius: 8px;
-    border: 2px solid #e2e8f0;
-    margin: 4px;
-  }
-  
-  .custom-scrollbar::-webkit-scrollbar-thumb {
+  .custom-scrollbar::-webkit-scrollbar-button {
+    display: block !important;
+    height: 20px;
     background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
-    border-radius: 8px;
-    border: 3px solid #f1f5f9;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-    min-height: 40px;
+    border-radius: 4px;
+    border: 1px solid #e5e7eb;
+    opacity: 1 !important;
+    visibility: visible !important;
   }
   
-  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  .custom-scrollbar::-webkit-scrollbar-button:hover {
     background: linear-gradient(180deg, #2563eb 0%, #1e40af 100%);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-    transform: scale(1.05);
   }
   
-  .custom-scrollbar::-webkit-scrollbar-thumb:active {
-    background: linear-gradient(180deg, #1d4ed8 0%, #1e3a8a 100%);
+  .custom-scrollbar::-webkit-scrollbar-button:vertical:start:decrement {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='white' viewBox='0 0 24 24'%3E%3Cpath d='M7 14l5-5 5 5z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 12px;
   }
   
-  .custom-scrollbar::-webkit-scrollbar-corner {
-    background: #f1f5f9;
+  .custom-scrollbar::-webkit-scrollbar-button:vertical:end:increment {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='white' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 12px;
   }
   
   .dark .custom-scrollbar {
-    scrollbar-color: #60a5fa #374151;
+    scrollbar-color: #3b82f6 #374151;
   }
   
   .dark .custom-scrollbar::-webkit-scrollbar {
@@ -55,16 +64,19 @@ const scrollbarStyles = `
   
   .dark .custom-scrollbar::-webkit-scrollbar-track {
     background: #374151;
-    border-color: #4b5563;
   }
   
   .dark .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, #60a5fa 0%, #3b82f6 100%);
     border-color: #374151;
   }
   
-  .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  .dark .custom-scrollbar::-webkit-scrollbar-button {
+    background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%);
+    border-color: #4b5563;
+  }
+  
+  .dark .custom-scrollbar::-webkit-scrollbar-button:hover {
+    background: linear-gradient(180deg, #2563eb 0%, #1e40af 100%);
   }
   
   .dark .custom-scrollbar::-webkit-scrollbar-corner {
@@ -82,18 +94,19 @@ interface ConversationItem {
 
 function ContactForm() {
   const searchParams = useSearchParams()
-  const username = searchParams.get('username') || ''
+  const user = searchParams.get('u') || 'someone'
   const [formData, setFormData] = useState({
     question: ''
   })
   const [conversation, setConversation] = useState<ConversationItem[]>([])
+  const [conversationHistory, setConversationHistory] = useState<ConversationItem[]>([])
+  const [showHistory, setShowHistory] = useState(false)
+  const [currentQuestion, setCurrentQuestion] = useState('')
   const [currentAnswer, setCurrentAnswer] = useState('')
   const [currentCitations, setCurrentCitations] = useState<any[]>([])
-  const [currentQuestion, setCurrentQuestion] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [message, setMessage] = useState('')
   const conversationEndRef = useRef<HTMLDivElement>(null)
-  const conversationContainerRef = useRef<HTMLDivElement>(null)
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
@@ -103,24 +116,16 @@ function ContactForm() {
     }))
   }
 
-  // Auto-scroll to bottom when new content is added
-  useEffect(() => {
-    if (conversationContainerRef.current) {
-      // Force scroll to bottom immediately to show latest content
-      const container = conversationContainerRef.current
-      setTimeout(() => {
-        container.scrollTop = container.scrollHeight
-      }, 0)
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      if (!isSubmitting && formData.question.trim()) {
+        handleSubmit(e as any)
+      }
     }
-  }, [conversation, currentAnswer])
+  }
 
-  // Additional effect to ensure scroll on streaming updates
-  useEffect(() => {
-    if (conversationContainerRef.current && (isSubmitting || currentAnswer)) {
-      const container = conversationContainerRef.current
-      container.scrollTop = container.scrollHeight
-    }
-  }, [isSubmitting, currentAnswer])
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -131,10 +136,24 @@ function ContactForm() {
     
     setIsSubmitting(true)
     setMessage('')
+    setFormData({ question: '' }) // Clear form immediately
+    
+    // Save current Q&A to history before starting new question
+    if (currentQuestion && currentAnswer) {
+      const historyItem: ConversationItem = {
+        id: Date.now().toString() + '_history',
+        question: currentQuestion,
+        answer: currentAnswer,
+        citations: currentCitations,
+        timestamp: new Date()
+      }
+      setConversationHistory(prev => [...prev, historyItem])
+    }
+    
+    // Clear current Q&A and set new question
     setCurrentAnswer('')
     setCurrentCitations([])
     setCurrentQuestion(questionToSubmit)
-    setFormData({ question: '' }) // Clear form immediately
 
     try {
       const response = await fetch('/api/contact', {
@@ -142,7 +161,7 @@ function ContactForm() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ question: questionToSubmit, username }),
+        body: JSON.stringify({ question: questionToSubmit, user }),
       })
 
       if (response.ok) {
@@ -179,31 +198,11 @@ function ContactForm() {
                         streamedAnswer += data.content
                         setCurrentAnswer(streamedAnswer)
                       } else if (data.type === 'complete') {
-                        console.log('Stream complete, adding to conversation')
+                        console.log('Complete response received')
                         setCurrentCitations(data.citations || [])
-                        setConversation(prev => [...prev, {
-                          id: conversationId,
-                          question: questionToSubmit,
-                          answer: streamedAnswer,
-                          citations: data.citations || [],
-                          timestamp: new Date()
-                        }])
-                        setCurrentAnswer('')
-                        setCurrentCitations([])
-                        setCurrentQuestion('')
-                        setMessage('Your question has been answered!')
                       } else if (data.type === 'fallback') {
                         console.log('Fallback response received')
-                        setConversation(prev => [...prev, {
-                          id: conversationId,
-                          question: questionToSubmit,
-                          answer: data.content,
-                          citations: [],
-                          timestamp: new Date()
-                        }])
-                        setCurrentAnswer('')
-                        setCurrentQuestion('')
-                        setMessage('Your question has been answered!')
+                        setCurrentAnswer(data.content)
                       }
                     }
                   } catch (parseError) {
@@ -222,19 +221,13 @@ function ContactForm() {
           console.log('JSON response:', jsonResponse)
           
           if (jsonResponse.answer) {
-            setConversation(prev => [...prev, {
-              id: conversationId,
-              question: questionToSubmit,
-              answer: jsonResponse.answer,
-              citations: jsonResponse.citations || [],
-              timestamp: new Date()
-            }])
-            setCurrentQuestion('')
-            setMessage('Your question has been answered!')
+            setCurrentAnswer(jsonResponse.answer)
+            setCurrentCitations(jsonResponse.citations || [])
+          } else {
+            setMessage('No answer received')
           }
         }
       } else {
-        console.error('Response not ok:', response.status, response.statusText)
         // Try to read response as JSON for error details
         try {
           const errorData = await response.json()
@@ -248,15 +241,9 @@ function ContactForm() {
       console.error('Fetch error:', error)
       setMessage(`Network error: ${error instanceof Error ? error.message : 'Unknown error occurred'}`)
       
-      // Add a fallback response for testing
-      setConversation(prev => [...prev, {
-        id: conversationId,
-        question: questionToSubmit,
-        answer: "I'm having trouble connecting to the AI service right now. This is a fallback response to confirm the interface is working. Please check the browser console for technical details.",
-        citations: [],
-        timestamp: new Date()
-      }])
-      setCurrentQuestion('')
+      // Set fallback answer for current Q&A
+      setCurrentAnswer("I'm having trouble connecting to the AI service right now. This is a fallback response to confirm the interface is working. Please check the browser console for technical details.")
+      setCurrentCitations([])
     } finally {
       setIsSubmitting(false)
     }
@@ -265,197 +252,182 @@ function ContactForm() {
   return (
     <>
       <style dangerouslySetInnerHTML={{ __html: scrollbarStyles }} />
-      <main className="flex flex-col p-4" style={{ height: '1024px', maxHeight: '1024px' }}>
-        <div className="max-w-4xl mx-auto w-full flex flex-col h-full">
-        <div className="text-center mb-4">
-          <div className="flex items-center justify-center mb-2">
-            <img 
-              src="/framelink-icon.png.png" 
-              alt="FrameLink" 
-              className="w-10 h-10 object-contain"
-            />
-          </div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            FrameLink Support - Centro Médico de Algés
-          </h1>
-        </div>
-        
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 flex-1 flex flex-col">
-          {username && (
-            <div className="text-center mb-4 pb-2 border-b border-gray-200 dark:border-gray-600">
-              <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-200">
-                Welcome {username}!
-              </h2>
-            </div>
-          )}
-          
-          <form onSubmit={handleSubmit} className="space-y-4 flex-1 flex flex-col">
-            <div>
-              <label htmlFor="question" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Question
-              </label>
-              <div className="flex gap-4">
-                <textarea
-                  id="question"
-                  name="question"
-                  value={formData.question}
-                  onChange={handleChange}
-                  required
-                  rows={3}
-                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
-                  placeholder="Enter your question"
+      <main className="h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 p-4 flex flex-col">
+        <div className="max-w-4xl mx-auto h-full flex flex-col">
+          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 h-full flex flex-col">
+            <div className="text-center mb-4 flex-shrink-0">
+              <div className="flex items-center justify-center mb-2">
+                <Image 
+                  src="/framelink-icon.png.png" 
+                  alt="FrameLink" 
+                  width={40}
+                  height={40}
+                  className="mr-3"
                 />
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium py-2 px-6 rounded-md transition-colors h-fit"
-                >
-                  {isSubmitting ? 'Submitting...' : 'Submit'}
-                </button>
+                <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+                  Support - Centro Médico de Algés
+                </h1>
               </div>
+              <p className="text-gray-600 dark:text-gray-300">
+                Ask questions about our medical services and get instant answers
+              </p>
             </div>
+            
+            <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
+              <div className="flex-shrink-0 mb-4">
+                <label htmlFor="question" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Question
+                </label>
+                <div className="flex space-x-2">
+                  <textarea
+                    id="question"
+                    name="question"
+                    value={formData.question}
+                    onChange={handleChange}
+                    onKeyDown={handleKeyDown}
+                    rows={2}
+                    className="flex-1 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm p-3 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                    placeholder="Ask your question here... (Press Enter to send, Shift+Enter for new line)"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || !formData.question.trim()}
+                    className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {isSubmitting ? 'Sending...' : 'Send'}
+                  </button>
+                </div>
+              </div>
 
-            <div>
-              <label htmlFor="conversation" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Conversation
-              </label>
-              <div 
-                ref={conversationContainerRef}
-                className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm bg-gray-50 dark:bg-gray-700 overflow-y-scroll custom-scrollbar"
-                style={{
-                  height: '600px',
-                  maxHeight: '600px',
-                  scrollbarColor: '#3b82f6 #f1f5f9'
-                }}
-              >
-                {conversation.length === 0 && !isSubmitting && !currentAnswer && !currentQuestion ? (
+              <div className="flex-1 flex flex-col min-h-0">
+                <div className="flex items-center justify-between mb-1 flex-shrink-0">
+                  <label htmlFor="conversation" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Conversation
+                  </label>
+                  {conversationHistory.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowHistory(!showHistory)}
+                      className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      {showHistory ? 'Hide History' : `Show History (${conversationHistory.length})`}
+                    </button>
+                  )}
+                </div>
+                <div 
+                  className="conversation-container overflow-y-auto border border-gray-200 dark:border-gray-600 rounded-lg p-4 bg-white dark:bg-gray-700"
+                  style={{ maxHeight: 'calc(100vh - 280px)' }}
+                >
+                {!currentQuestion && !isSubmitting && !currentAnswer ? (
                   <div className="text-center text-gray-500 dark:text-gray-400 mt-20">
                     Ask a question above and the conversation will appear here.
                   </div>
                 ) : (
-                  <div className="space-y-6">
-                    {/* Display conversation history */}
-                    {conversation.map((item) => (
-                      <div key={item.id} className="space-y-3">
-                        {/* Question */}
-                        <div className="flex justify-end">
-                          <div className="max-w-3xl bg-blue-600 text-white p-3 rounded-lg rounded-br-none">
-                            <div className="text-sm font-medium mb-1">You</div>
-                            <div className="whitespace-pre-wrap">{item.question}</div>
-                          </div>
+                  <div>
+                    {/* Show History if toggled */}
+                    {showHistory && conversationHistory.length > 0 && (
+                      <div className="mb-6">
+                        <div className="text-sm font-semibold text-gray-600 dark:text-gray-400 mb-3 border-b border-gray-200 dark:border-gray-600 pb-2">
+                          Previous Conversations
                         </div>
-                        
-                        {/* Answer */}
-                        <div className="flex justify-start">
-                          <div className="max-w-3xl bg-white dark:bg-gray-600 border border-gray-200 dark:border-gray-500 p-3 rounded-lg rounded-bl-none">
-                            <div className="text-sm font-medium mb-1 text-blue-600 dark:text-blue-400">FrameLink Assistant</div>
-                            <div className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{item.answer}</div>
-                            
-                            {/* Citations for this answer */}
-                            {item.citations.length > 0 && (
-                              <div className="mt-3 pt-2 border-t border-gray-200 dark:border-gray-500">
-                                <h4 className="text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2">Sources:</h4>
-                                <div className="space-y-1">
-                                  {item.citations.map((citation, index) => (
-                                    <div key={index} className="text-xs text-gray-500 dark:text-gray-400">
-                                      <span className="font-mono bg-gray-200 dark:bg-gray-600 px-1 rounded">
-                                        [{index + 1}]
-                                      </span>
-                                      {citation.file_citation && (
-                                        <span className="ml-2">
-                                          {citation.cached_metadata?.display_name || citation.file_citation.file_id} - {citation.text}
-                                        </span>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
+                        {conversationHistory.map((item, index) => (
+                          <div key={item.id} className="mb-4 opacity-75">
+                            <div className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                              Question {index + 1} - {item.timestamp.toLocaleTimeString()}
+                            </div>
+                            {/* Historical Question */}
+                            <div className="flex justify-end mb-2">
+                              <div className="bg-blue-400 text-white p-3 rounded-lg max-w-[80%] break-words">
+                                {item.question}
                               </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    
-                    {/* Current streaming answer */}
-                    {(isSubmitting || currentAnswer) && (
-                      <div className="space-y-3">
-                        {/* Current question being processed */}
-                        {isSubmitting && (
-                          <div className="flex justify-end">
-                            <div className="max-w-3xl bg-blue-600 text-white p-3 rounded-lg rounded-br-none">
-                              <div className="text-sm font-medium mb-1">You</div>
-                              <div className="whitespace-pre-wrap">{currentQuestion}</div>
+                            </div>
+                            {/* Historical Answer */}
+                            <div className="flex justify-start mb-4">
+                              <div className="bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-100 p-3 rounded-lg max-w-[80%] break-words">
+                                <div className="whitespace-pre-wrap">{item.answer}</div>
+                                {item.citations && item.citations.length > 0 && (
+                                  <div className="mt-3 pt-3 border-t border-gray-400 dark:border-gray-500">
+                                    <div className="text-sm font-semibold mb-2">Sources:</div>
+                                    <div className="space-y-1">
+                                      {item.citations.map((citation, citIndex) => (
+                                        <div key={citIndex} className="text-xs">
+                                          <span className="font-medium">{citation.title}</span>
+                                          {citation.url && (
+                                            <span className="text-blue-600 dark:text-blue-400 ml-2">
+                                              <a href={citation.url} target="_blank" rel="noopener noreferrer">
+                                                View source
+                                              </a>
+                                            </span>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        )}
-                        
-                        {/* Streaming answer */}
-                        <div className="flex justify-start">
-                          <div className="max-w-3xl bg-white dark:bg-gray-600 border border-gray-200 dark:border-gray-500 p-3 rounded-lg rounded-bl-none">
-                            <div className="text-sm font-medium mb-1 text-blue-600 dark:text-blue-400">FrameLink Assistant</div>
-                            {isSubmitting && !currentAnswer ? (
-                              <div className="flex items-center space-x-2">
-                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                                <span className="text-sm text-gray-600 dark:text-gray-400">Generating answer...</span>
-                              </div>
-                            ) : (
-                              <div className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
-                                {currentAnswer}
-                                {isSubmitting && <span className="animate-pulse">|</span>}
-                              </div>
-                            )}
-                            
-                            {/* Current citations */}
-                            {currentCitations.length > 0 && (
-                              <div className="mt-3 pt-2 border-t border-gray-200 dark:border-gray-500">
-                                <h4 className="text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2">Sources:</h4>
-                                <div className="space-y-1">
-                                  {currentCitations.map((citation, index) => (
-                                    <div key={index} className="text-xs text-gray-500 dark:text-gray-400">
-                                      <span className="font-mono bg-gray-200 dark:bg-gray-600 px-1 rounded">
-                                        [{index + 1}]
-                                      </span>
-                                      {citation.file_citation && (
-                                        <span className="ml-2">
-                                          {citation.cached_metadata?.display_name || citation.file_citation.file_id} - {citation.text}
-                                        </span>
-                                      )}
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
+                        ))}
+                        <div className="border-t border-gray-300 dark:border-gray-600 pt-4 mb-4">
+                          <div className="text-sm font-semibold text-gray-600 dark:text-gray-400">
+                            Current Conversation
                           </div>
                         </div>
                       </div>
                     )}
                     
-                    {/* Auto-scroll anchor */}
-                    <div ref={conversationEndRef} />
+                    {/* Current Question */}
+                    {currentQuestion && (
+                      <div className="flex justify-end mb-4">
+                        <div className="bg-blue-500 text-white p-3 rounded-lg max-w-[80%] break-words">
+                          {currentQuestion}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* Current Answer */}
+                    {(currentAnswer || isSubmitting) && (
+                      <div className="flex justify-start mb-4">
+                        <div className="bg-gray-100 dark:bg-gray-500 text-gray-800 dark:text-gray-100 p-3 rounded-lg max-w-[80%] break-words">
+                          {isSubmitting && !currentAnswer ? (
+                            <div className="flex items-center space-x-3">
+                              <div className="animate-spin rounded-full h-6 w-6 border-2 border-blue-500 border-t-transparent"></div>
+                              <span>FrameLink Assistant</span>
+                            </div>
+                          ) : (
+                            <div>
+                              <div className="whitespace-pre-wrap">{currentAnswer}</div>
+                              {currentCitations && currentCitations.length > 0 && (
+                                <div className="mt-3 pt-3 border-t border-gray-300 dark:border-gray-400">
+                                  <div className="text-sm font-semibold mb-2">Sources:</div>
+                                  <div className="space-y-1">
+                                    {currentCitations.map((citation, index) => (
+                                      <div key={index} className="text-xs">
+                                        <span className="font-medium">{citation.title}</span>
+                                        {citation.url && (
+                                          <span className="text-blue-600 dark:text-blue-400 ml-2">
+                                            <a href={citation.url} target="_blank" rel="noopener noreferrer">
+                                              View source
+                                            </a>
+                                          </span>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
+                )}  
               </div>
             </div>
           </form>
 
-          {message && (
-            <div className={`mt-4 p-3 rounded-md flex items-center justify-between ${
-              message.includes('successfully') 
-                ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300' 
-                : 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300'
-            }`}>
-              <span>{message}</span>
-              <Link
-                href="/"
-                className="ml-4 p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
-                title="Back to Home"
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                </svg>
-              </Link>
-            </div>
-          )}
         </div>
       </div>
     </main>
@@ -463,13 +435,9 @@ function ContactForm() {
   )
 }
 
-export default function Contact() {
+export default function ContactPage() {
   return (
-    <Suspense fallback={
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="text-lg">Loading...</div>
-      </div>
-    }>
+    <Suspense fallback={<div>Loading...</div>}>
       <ContactForm />
     </Suspense>
   )
