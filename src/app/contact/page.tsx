@@ -92,9 +92,17 @@ interface ConversationItem {
   timestamp: Date
 }
 
+const decript = (input: string): string => {
+  return input
+    .split('')
+    .map(char => String.fromCharCode(char.charCodeAt(0) - 2))
+    .join('')
+}
+
 function ContactForm() {
   const searchParams = useSearchParams()
-  const user = searchParams.get('u') || 'someone'
+  const rawUser = searchParams.get('u')
+  const user = rawUser ? decript(rawUser) : 'someone'
   const [formData, setFormData] = useState({
     question: ''
   })
