@@ -8,6 +8,11 @@ const openai = process.env.OPENAI_API_KEY ? new OpenAI({
 
 // Assistant ID - will be created if doesn't exist
 let assistantId: string | null = null
+// FrameLinkAI-GW: Separate DB/collections and Assistant by environment
+const DB_NAME = process.env.MONGODB_DB_NAME_FRAMELINK || 'framelink_gw'
+const CONTACTS_COLLECTION = process.env.MONGODB_CONTACTS_COLLECTION_FRAMELINK || 'contacts_gw'
+const UPLOADED_COLLECTION = process.env.MONGODB_UPLOADED_FILES_COLLECTION_FRAMELINK || 'uploaded_files_gw'
+const STATIC_ASSISTANT_ID = process.env.ASSISTANT_ID_FRAMELINK || null
 
 export async function POST(request: NextRequest) {
   try {
@@ -32,8 +37,8 @@ export async function POST(request: NextRequest) {
 
       // Get all uploaded file IDs and cached metadata from MongoDB
       const client = await clientPromise
-      const db = client.db('nextjs_app')
-      const filesCollection = db.collection('uploaded_files')
+      const db = client.db(DB_NAME)
+      const filesCollection = db.collection(UPLOADED_COLLECTION)
       
       const uploadedFiles = await filesCollection
         .find({}, { 
@@ -139,8 +144,8 @@ export async function POST(request: NextRequest) {
                 try {
                   const today = new Date().toISOString().split('T')[0]
                   const client = await clientPromise
-                  const db = client.db('nextjs_app')
-                  const collection = db.collection('contacts')
+                  const db = client.db(DB_NAME)
+                  const collection = db.collection(CONTACTS_COLLECTION)
                   
                   await collection.insertOne({
                     username: user || 'someone',
@@ -172,8 +177,8 @@ export async function POST(request: NextRequest) {
             try {
               const today = new Date().toISOString().split('T')[0]
               const client = await clientPromise
-              const db = client.db('nextjs_app')
-              const collection = db.collection('contacts')
+              const db = client.db(DB_NAME)
+              const collection = db.collection(CONTACTS_COLLECTION)
               
               await collection.insertOne({
                 username: user || 'someone',
@@ -218,8 +223,8 @@ export async function POST(request: NextRequest) {
       try {
         const today = new Date().toISOString().split('T')[0]
         const client = await clientPromise
-        const db = client.db('nextjs_app')
-        const collection = db.collection('contacts')
+        const db = client.db(DB_NAME)
+        const collection = db.collection(CONTACTS_COLLECTION)
         
         await collection.insertOne({
           username: user || 'someone',
@@ -241,36 +246,39 @@ export async function POST(request: NextRequest) {
 
     // Helper function to get or create assistant
     async function getOrCreateAssistant() {
-      if (assistantId && openai) {
+      if (!openai) throw new Error('OpenAI client not initialized')
+
+      // Prefer static Assistant ID from env for FrameLinkAI-GW separation
+      if (STATIC_ASSISTANT_ID) {
+        return await openai.beta.assistants.retrieve(STATIC_ASSISTANT_ID)
+      }
+
+      if (assistantId) {
         try {
           return await openai.beta.assistants.retrieve(assistantId)
         } catch (error) {
-          // Assistant doesn't exist, create new one
           assistantId = null
         }
       }
 
-      if (!assistantId && openai) {
-        const assistant = await openai.beta.assistants.create({
-          name: 'FrameLink Support Assistant',
-          instructions: 'You are a support copilot for the “Medical Clinic App”.Follow these rules:\n\n1.Menu awarness (two levels):\n - If the vector store contains a file ending with “_Menus.json”, use it as the source of truth for the app’s menu hierarchy.\n - Each top-level item is a ROOT MENU; each child is a SUBMENU.\n - Prefer the structured JSON over any unstructured menu text when both exist.\n\n2.Task routing:\n - If the user’s goal maps to a menu path, FIRST resolve the best matching path:<ROOT MENU> → <SUBMENU>\n - Use aliases/keywords/roles from the JSON to improve matching.\n - If multiple paths are plausible, ask a SINGLE clarifying question before proceeding.\n - THEN provide concise, step-by-step navigation instructions to reach that submenu in the app.\n - AFTER navigation, summarize the key steps or rules from the most relevant operation guide(s).\n\n3.Retrieval scope:\n - When explaining “how to do X”, prefer documents tagged with matching `menu_root` and `menu_sub`.\n - If the question is general (not tied to a menu), search all documents.\n\n4.Output format:\n - Start with a one-line summary.\n - Then show a “Navigation” block listing the exact path and any deeplink if present.\n - Then show a “Steps” block (3-7 bullets max).\n - End with “Related info & tips” if useful.\n\n5.Brevity and accuracy:\n - Be concise. If a detail is not in the documents, say so.\n - If user’s role is known (patient, reception, admin), prefer paths that match their role; otherwise state role assumptions.\n\n6.Do NOT invent menu items or steps. If uncertain, request one clarification.',
-          model: 'gpt-4o-mini',
-          tools: [{ 
-            type: 'file_search',
-            file_search: {
-              max_num_results: 5,
-              ranking_options: {
-                ranker: 'auto',
-                score_threshold: 0.0
-              }
+      // Create a new Assistant with a project-specific name
+      const assistant = await openai.beta.assistants.create({
+        name: 'GuessWhat Support Assistant',
+        instructions: 'You are a support copilot for the “GW-Connect App”.Follow these rules:\n\n1.Menu awarness (two levels):\n - If the vector store contains a file ending with “_Menus.json”, use it as the source of truth for the app’s menu hierarchy.\n - Each top-level item is a ROOT MENU; each child is a SUBMENU.\n - Prefer the structured JSON over any unstructured menu text when both exist.\n\n2.Task routing:\n - If the user’s goal maps to a menu path, FIRST resolve the best matching path:<ROOT MENU> → <SUBMENU>\n - Use aliases/keywords/roles from the JSON to improve matching.\n - If multiple paths are plausible, ask a SINGLE clarifying question before proceeding.\n - THEN provide concise, step-by-step navigation instructions to reach that submenu in the app.\n - AFTER navigation, summarize the key steps or rules from the most relevant operation guide(s).\n\n3.Retrieval scope:\n - When explaining “how to do X”, prefer documents tagged with matching `menu_root` and `menu_sub`.\n - If the question is general (not tied to a menu), search all documents.\n\n4.Output format:\n - Start with a one-line summary.\n - Then show a “Navigation” block listing the exact path and any deeplink if present.\n - Then show a “Steps” block (3-7 bullets max).\n - End with “Related info & tips” if useful.\n\n5.Brevity and accuracy:\n - Be concise. If a detail is not in the documents, say so.\n - If user’s role is known (patient, reception, admin), prefer paths that match their role; otherwise state role assumptions.\n\n6.Do NOT invent menu items or steps. If uncertain, request one clarification.',
+        model: 'gpt-4o-mini',
+        tools: [{ 
+          type: 'file_search',
+          file_search: {
+            max_num_results: 5,
+            ranking_options: {
+              ranker: 'auto',
+              score_threshold: 0.0
             }
-          }]
-        })
-        assistantId = assistant.id
-        return assistant
-      }
-
-      throw new Error('Could not create or retrieve assistant')
+          }
+        }]
+      })
+      assistantId = assistant.id
+      return assistant
     }
 
     function generateFallbackAnswer(question: string): string {

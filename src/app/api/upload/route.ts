@@ -6,6 +6,10 @@ const openai = process.env.OPENAI_API_KEY ? new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 }) : null
 
+// FrameLinkAI-GW: Separate DB/collections by environment
+const DB_NAME = process.env.MONGODB_DB_NAME_FRAMELINK || 'framelink_gw'
+const UPLOADED_COLLECTION = process.env.MONGODB_UPLOADED_FILES_COLLECTION_FRAMELINK || 'uploaded_files_gw'
+
 export async function POST(request: NextRequest) {
   try {
     // Check if OpenAI client is available
@@ -63,8 +67,8 @@ export async function POST(request: NextRequest) {
 
       // Connect to MongoDB and save file information
       const client = await clientPromise
-      const db = client.db('nextjs_app')
-      const collection = db.collection('uploaded_files')
+      const db = client.db(DB_NAME)
+      const collection = db.collection(UPLOADED_COLLECTION)
 
       // Save comprehensive file metadata to MongoDB for memoization
       const fileRecord = {
@@ -135,8 +139,8 @@ export async function POST(request: NextRequest) {
 export async function GET() {
   try {
     const client = await clientPromise
-    const db = client.db('nextjs_app')
-    const collection = db.collection('uploaded_files')
+    const db = client.db(DB_NAME)
+    const collection = db.collection(UPLOADED_COLLECTION)
 
     const files = await collection
       .find({})
@@ -194,8 +198,8 @@ export async function DELETE(request: NextRequest) {
 
     // Delete from MongoDB
     const client = await clientPromise
-    const db = client.db('nextjs_app')
-    const collection = db.collection('uploaded_files')
+    const db = client.db(DB_NAME)
+    const collection = db.collection(UPLOADED_COLLECTION)
 
     const result = await collection.deleteOne({ 
       openai_file_id: openaiFileId 

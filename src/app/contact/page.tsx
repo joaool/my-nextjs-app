@@ -278,11 +278,11 @@ function ContactForm() {
                   className="mr-3"
                 />
                 <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-                  Support - Centro Médico de Algés
+                  Support - GuessWhat
                 </h1>
               </div>
               <p className="text-gray-600 dark:text-gray-300">
-                Ask questions about our medical services and get instant answers
+                Ask questions about the GuessWhat app and get instant answers
               </p>
             </div>
             

@@ -5,12 +5,12 @@ export default function About() {
     <main className="flex min-h-screen flex-col items-center justify-center p-24">
       <div className="max-w-4xl mx-auto text-center">
         <h1 className="text-5xl font-bold mb-8 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-          About This App
+          About FrameLink AI Support
         </h1>
         
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-8 mb-8">
           <p className="text-lg text-gray-700 dark:text-gray-300 mb-6">
-            This is a sample Next.js application built with modern web technologies.
+            FrameLinkAI for GuessWhat was built with Next.js
           </p>
           
           <div className="grid md:grid-cols-2 gap-6 text-left">
